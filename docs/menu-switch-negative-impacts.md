@@ -64,6 +64,19 @@
 - PluginCard 定时器清理：移除插件后若立刻离开设置页，轮询自动重载会停止，需要手动刷新（次要 UX）。
 - BelongsTo 外键去重：语义等价；若外键同时存在 number `4` 与 string `'4'`，Set 不会合并两者，但 `IN` 结果相同，无影响。
 
+## 9. 追加发现并已修复：隐藏页 query 变化被吞掉
+
+第一批优化中，我们把 `previousBeforeRenderHash` 的更新加到了 `onActive()` 里，但最初放在
+`if (this.hidden) return;` **之前**。这意味着区块隐藏期间 URL query 发生变化时，hash 会被悄悄更新；
+重新激活时不再检测到变化，导致本应刷新的数据没有刷新——比原始行为更差。
+
+已修复：`CollectionBlockModel.onActive()` 中隐藏页直接 return，不更新 hash；可见页在 rerender 前先把
+hash 更新掉，避免同一 query 反复 rerender。新增单测 `CollectionBlockModel.hiddenQuery.test.ts`：
+- 隐藏期间 query 变化 → 激活时触发 1 次 rerender
+- 同一 query 重复激活 → 只 rerender 1 次
+
+两个用例均通过；构建与容器镜像已同步。
+
 ## 8. 结论
 
 对菜单切换最实质的负面影响只有一条：**缓存页不会感知外部系统直接写库的数据变化，返回时显示旧数据，必须手动刷新**。

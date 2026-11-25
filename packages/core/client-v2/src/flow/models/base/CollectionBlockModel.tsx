@@ -70,15 +70,18 @@ export class CollectionBlockModel<T = DefaultStructure> extends DataBlockModel<T
 
   onActive(forceRefresh = false) {
     const querySignature = getBeforeRenderQuerySignature(this.context.location.search);
-    if (!this.hidden && this.previousBeforeRenderHash !== querySignature) {
+    if (this.hidden) {
+      // 隐藏页不更新 hash：这样 query 在隐藏期间变化时，重新激活仍能检测到并刷新。
+      return;
+    }
+    if (this.previousBeforeRenderHash !== querySignature) {
+      this.previousBeforeRenderHash = querySignature;
       this.rerender();
       if (!forceRefresh) {
         return;
       }
     }
     this.previousBeforeRenderHash = querySignature;
-
-    if (this.hidden) return;
 
     const resource = this.context.resource as BaseRecordResource | undefined;
     if (!resource) return;
