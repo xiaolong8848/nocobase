@@ -8,6 +8,7 @@
  */
 
 import { Plugin } from '@nocobase/server';
+import { Cache } from '@nocobase/cache';
 import type { ResourcerContext } from '@nocobase/resourcer';
 import type { Model } from '@nocobase/database';
 import { DEFAULT_ADMIN_UI_LAYOUT, NAMESPACE } from '../constants';
@@ -198,12 +199,18 @@ async function getDesktopRouteLayoutContext(ctx: ResourcerContext): Promise<Desk
     };
   }
 
-  const uiLayout = await ctx.db.getRepository('uiLayouts').findOne({
-    filter: {
-      uid: layoutUid,
-      enabled: true,
-    },
-  });
+  const cache = ctx.app.cache as Cache;
+  const uiLayout = await cache.wrap(
+    `uiLayout:${layoutUid}:enabled`,
+    () =>
+      ctx.db.getRepository('uiLayouts').findOne({
+        filter: {
+          uid: layoutUid,
+          enabled: true,
+        },
+      }),
+    60 * 1000,
+  );
 
   if (!uiLayout) {
     return {
@@ -358,12 +365,18 @@ async function addDesktopRouteWriteLayout(ctx: ResourcerContext, next: () => Pro
   }
 
   const layoutUid = explicitLayoutUid ?? DEFAULT_ADMIN_UI_LAYOUT.uid;
-  const uiLayout = await ctx.db.getRepository('uiLayouts').findOne({
-    filter: {
-      uid: layoutUid,
-      enabled: true,
-    },
-  });
+  const cache = ctx.app.cache as Cache;
+  const uiLayout = await cache.wrap(
+    `uiLayout:${layoutUid}:enabled`,
+    () =>
+      ctx.db.getRepository('uiLayouts').findOne({
+        filter: {
+          uid: layoutUid,
+          enabled: true,
+        },
+      }),
+    60 * 1000,
+  );
 
   if (!uiLayout && hasExplicitLayoutScope) {
     ctx.throw(400, ctx.t('Invalid layout scope', { ns: NAMESPACE }));
@@ -760,6 +773,13 @@ export class PluginUiLayoutServer extends Plugin {
   async beforeLoad() {}
 
   async load() {
+    const cache = this.app.cache as Cache;
+    const clearUiLayoutCache = async (model: Model) => {
+      await cache.del(`uiLayout:${model.get('uid')}:enabled`);
+    };
+    this.app.db.on('uiLayouts.afterSave', clearUiLayoutCache);
+    this.app.db.on('uiLayouts.afterDestroy', clearUiLayoutCache);
+
     this.app.acl.registerSnippet({
       name: 'pm.routes',
       actions: ROUTES_MANAGEMENT_ACTIONS,

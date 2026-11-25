@@ -18,7 +18,7 @@ import {
 import { css } from '@emotion/css';
 import { useMemoizedFn } from 'ahooks';
 import { App, Card, Divider, Modal, Popconfirm, Result, Space, Switch, Tooltip, Typography, theme } from 'antd';
-import React, { FC, useMemo, useState } from 'react';
+import React, { FC, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNavigate } from 'react-router-dom';
 import { useApp } from '../../hooks/useApp';
@@ -47,6 +47,15 @@ export const PluginCard: FC<PluginCardProps> = ({ data }) => {
       setDetailOpen(true);
     }
   });
+
+  const healthCheckTimer = useRef<ReturnType<typeof setInterval> | null>(null);
+  useEffect(() => {
+    return () => {
+      if (healthCheckTimer.current) {
+        clearInterval(healthCheckTimer.current);
+      }
+    };
+  }, []);
 
   const handleEnable = useMemoizedFn(async () => {
     await app.apiClient.request({
@@ -91,7 +100,10 @@ export const PluginCard: FC<PluginCardProps> = ({ data }) => {
           // health check still failing, keep polling
         });
     };
-    setInterval(checkHealth, 1000);
+    if (healthCheckTimer.current) {
+      clearInterval(healthCheckTimer.current);
+    }
+    healthCheckTimer.current = setInterval(checkHealth, 1000);
   });
 
   const handleSwitchChange = useMemoizedFn(async (checked: boolean) => {

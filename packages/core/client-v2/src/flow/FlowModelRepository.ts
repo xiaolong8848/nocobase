@@ -177,11 +177,21 @@ export class FlowModelRepository implements IFlowModelRepository<FlowModel> {
     clearPrefetchPageUids();
   }
 
+  private prunePrefetchCache() {
+    const now = Date.now();
+    this.prefetchedFindOne.forEach((entry, key) => {
+      if (now - entry.at > FlowModelRepository.PREFETCH_TTL_MS) {
+        this.prefetchedFindOne.delete(key);
+      }
+    });
+  }
+
   /**
    * 预取模型数据并缓存一小段时间。仅用于“即将导航到该页面”的场景，
    * 不会实例化模型，也不会触发 beforeRender。
    */
   async prefetch(query: any) {
+    this.prunePrefetchCache();
     const key = this.buildFindOneKey(query);
     const cached = this.prefetchedFindOne.get(key);
     if (cached && Date.now() - cached.at <= FlowModelRepository.PREFETCH_TTL_MS) {

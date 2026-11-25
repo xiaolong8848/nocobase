@@ -587,6 +587,11 @@ export class Gateway extends EventEmitter {
           req.url = `/${MODERN_CLIENT_DIST_DIR}/${req.url.slice(modernPrefix.length + 2)}`;
         }
         await compress(req, res);
+        // 构建产物文件名带 contenthash，可长期强缓存；index.html / global.css / browser-checker.js
+        // 都不在 /assets/ 下，走的仍是无缓存路径。
+        if (pathname.includes('/assets/')) {
+          res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        }
         return handler(req, res, {
           public: `${process.env.APP_PACKAGE_ROOT}/dist/client`,
         });

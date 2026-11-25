@@ -183,7 +183,7 @@ export default defineConfig(({ command }) => {
           tag: 'link',
           attrs: {
             rel: 'icon',
-            href: `${v2PublicPath}favicon_no_exist.ico`,
+            href: `${v2PublicPath}nocobase.png`,
           },
           publicPath: false,
           head: true,
@@ -370,14 +370,6 @@ export default defineConfig(({ command }) => {
                 name: 'vendor-antd-ecosystem',
                 chunks: 'all',
                 priority: 45,
-                enforce: true,
-                minSize: 0,
-              },
-              momentLocales: {
-                test: /[\\/]node_modules[\\/]moment[\\/](?:locale[\\/]|moment\.js$)/,
-                name: 'vendor-moment',
-                chunks: 'all',
-                priority: 44,
                 enforce: true,
                 minSize: 0,
               },

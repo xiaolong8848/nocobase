@@ -58,9 +58,13 @@ function getAppDevPluginDependencies(packageJson: any, lane: PluginClientLane): 
 
 export class PackageUrls {
   static items: Record<string, string | undefined> = {};
+  /** hasClientEntry 的结果做短 TTL 缓存：插件安装/升级后最多 60 秒生效。 */
+  private static clientEntries = new Map<string, { at: number; value: boolean }>();
+  private static readonly CLIENT_ENTRY_TTL = 60 * 1000;
 
   static clear() {
     this.items = {};
+    this.clientEntries.clear();
   }
 
   static getCacheKey(packageName: string, lane: PluginClientLane) {
@@ -95,15 +99,23 @@ export class PackageUrls {
   }
 
   static async hasClientEntry(packageName: string, lane: PluginClientLane) {
-    if (this.getAppDevUrl(packageName, lane)) {
-      return true;
+    const cacheKey = this.getCacheKey(packageName, lane);
+    const cached = this.clientEntries.get(cacheKey);
+    if (cached && Date.now() - cached.at < PackageUrls.CLIENT_ENTRY_TTL) {
+      return cached.value;
     }
 
-    const pkgPath = path.resolve(process.env.NODE_MODULES_PATH, packageName);
-    if (!(await fse.exists(pkgPath))) {
-      return false;
+    let value: boolean;
+    if (this.getAppDevUrl(packageName, lane)) {
+      value = true;
+    } else {
+      const pkgPath = path.resolve(process.env.NODE_MODULES_PATH, packageName);
+      value = (await fse.exists(pkgPath))
+        ? await fse.exists(path.resolve(pkgPath, PLUGIN_CLIENT_MARKER_FILES[lane]))
+        : false;
     }
-    return await fse.exists(path.resolve(pkgPath, PLUGIN_CLIENT_MARKER_FILES[lane]));
+    this.clientEntries.set(cacheKey, { at: Date.now(), value });
+    return value;
   }
 
   static async fetch(packageName: string, lane: PluginClientLane = 'client') {
