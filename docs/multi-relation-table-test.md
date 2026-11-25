@@ -71,6 +71,28 @@
 
 结论与前页一致：关系字段本身没有引入数据层瓶颈，成本来自列数带来的 DOM/cell 增长。
 
+## 按需加载行为：翻页 / 菜单切换
+
+代码路径：`CollectionFieldModel.onInit()` → `blockModel.addAppends(fieldPath)` → `BaseRecordResource.addAppends()`，
+在字段模型初始化时把关系字段写入 resource 的 `request.params.appends`，并在整个 resource 生命周期内累积保留。
+`removeAppends()` 虽有实现，但生产代码中**没有任何调用方**。
+
+实测：
+
+| 场景 | list 请求 |
+|---|---|
+| 有 8 个关系列的页面，每翻一页（page 2→6） | 每页都带 **全部 8 个 `appends[]`**，仅 `page` 变化，2 KB / 36–106 ms |
+| 无关系列的 `hyi3co4hhm1` 首次激活 | **无 `appends[]`**，仅 sort/page |
+| 菜单切到已缓存页面（KeepAlive 命中） | **0 个 list 请求** |
+| 缓存被挤掉后重新挂载 | 再次发出带全部 8 个 `appends[]` 的请求 |
+
+结论：
+
+- **按页面/列配置裁减**：哪些列配置了关系字段，就 append 哪些；没有关系列的页面不会查询关系数据。
+- **不按可视区域/当前行裁减**：翻页时查询的是当前页 50 行的全部 8 个关系对象，不是 4998 行全表，也不是只查可视列。
+- **列隐藏后仍会 append**：`addAppends` 不检查 `hidden`，且无 `removeAppends` 调用，所以隐藏列的关系数据仍会查询。
+- 代价可控：服务端 cost 10–31ms，无 N+1 放大；若要做到“仅可见列才查询”，需让 appends 与列可见性联动并补 removeAppends 调用，属于中风险改动，暂不做。
+
 ## 备注
 
 
