@@ -51,7 +51,28 @@
 4. 因此当前优化路径不需要为 m2o 场景额外改动；若要进一步降低加载时间，应减少展示列数
    或启用虚拟滚动（高风险项，另行评估）。
 
+## 追加：页面 `/v/admin/0tp8e62tgq6`（V2页面）
+
+该页面表格区块也已配置 8 个关系字段，且额外显示 `id` 列（共 22 个表头）：
+
+| 指标 | 实测 |
+|---|---|
+| DCL / load | **414 / 527 ms** |
+| rows / cells / DOM | 50 / **1,100** / **7,876** |
+| 首行关系值 | JPY / 日本 / 西南 / 供应商D / 现金 / 公路 / 物流部 / WH-04（全部正确） |
+| 单行勾选 | 首次 long task 56 ms，后两次 0 ms；均一次点击生效 |
+| 全选 50 行 | 0 ms long task，一次点击生效 |
+| hover 预取 | 2 请求 |
+| 切到 `cpml0ns8jie` / 再返回 | 22 ms / 28 ms，均 **0 请求** |
+| `perf_table:list` 服务端 cost | min 10 / median 17.5 / max 31 ms（16 次采样） |
+| console error | 0 |
+
+该页面的 list 请求带 8 个 `appends[]`，但**没有** `sort[]=-createdAt`（与 `cpml0ns8jie` 不同）。
+
+结论与前页一致：关系字段本身没有引入数据层瓶颈，成本来自列数带来的 DOM/cell 增长。
+
 ## 备注
+
 
 - 本次数据只写入容器数据库 `nocobase_perf_docker`；宿主 13010 使用的 `nocobase_perf_test` 未改动。
 - 关系列若缺少 `subModels.field`（指向目标 title 字段），V2 表格会显示空值；通过 UI 添加列可自动生成该结构。
