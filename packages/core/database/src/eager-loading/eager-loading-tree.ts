@@ -404,7 +404,10 @@ export class EagerLoadingTree {
 
         if (associationType == 'BelongsTo') {
           const foreignKey = association.foreignKey;
-          const parentInstancesForeignKeyValues = node.parent.instances.map((instance) => instance.get(foreignKey));
+          // 50 行可能只有 5 个不同外键；与 BelongsToArray 分支保持一致，避免 IN 列表出现大量重复值。
+          const parentInstancesForeignKeyValues = Array.from(
+            new Set(node.parent.instances.map((instance) => instance.get(foreignKey))),
+          );
 
           const collection = this.db.modelCollection.get(node.model);
 

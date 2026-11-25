@@ -18,22 +18,27 @@
 即 **8 个关系 = 8 条独立 SQL**，不是 N+1（不是 50 行 × 8 = 400 条），也不是合并成 1 条 JOIN。
 这是可接受的批量加载模式。
 
-## 发现的低风险瑕疵
+## 低风险瑕疵（已修复）
 
-`packages/core/database/src/eager-loading/eager-loading-tree.ts:401-417` 的 `BelongsTo` 分支：
-
-```ts
-const parentInstancesForeignKeyValues = node.parent.instances.map((i) => i.get(foreignKey));
-instances = await node.model.findAll({
-  where: { [association.targetKey]: parentInstancesForeignKeyValues },
-  ...
-});
-```
-
+`packages/core/database/src/eager-loading/eager-loading-tree.ts:401-417` 的 `BelongsTo` 分支原先
 **没有去重**。实测 50 行只有 5 个不同外键值，但 SQL 里是 `IN (4,5,1,2,3,4,5,...)` 共 50 个重复值；
 pageSize 200 时会是 200 个。相邻的 `BelongsToArray` 分支（:387）已经用了
-`Array.from(new Set(flatten(...)))`。补同样的去重即可，语义完全等价，风险极低。
-但当前服务端 cost 仅 10–31ms，SQL 文本缩短的收益预计很小（微秒级解析），属于“顺手修”。
+`Array.from(new Set(flatten(...)))`。
+
+已补同样的去重：
+
+```ts
+const parentInstancesForeignKeyValues = Array.from(
+  new Set(node.parent.instances.map((instance) => instance.get(foreignKey))),
+);
+```
+
+- 语义完全等价（`IN` 列表去重不改变结果集）。
+- 容器内 SQL 日志复测：`perf_currencies` / `perf_countries` 等 8 条关系查询的 `IN (...)` 均已从
+  **50 个值降为 5 个值**（`1,2,3,4,5`）；SQL 总数仍为 15。
+- 功能复测：8 个关系值全部正确显示，console error 0。
+- 宿主 `yarn test .../eager-loading-tree.test.ts` 因缺 `sqlite3` 原生包无法运行（与本次改动无关）；
+  已在 Postgres 容器中用真实 SQL 验证。
 
 ## 真正的优化空间（按收益/风险）
 
