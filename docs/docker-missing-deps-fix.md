@@ -60,7 +60,25 @@ Cannot find module 'lru-cache(v11)'        → workflow 插件 load() 失败
 启动后无持续错误（仅首请求有一次瞬时 auth 日志，后续 0）。
 该镜像已重新打上主 tag `nocobase-perf:v2.2.53-optimized`，旧的手工 commit 大镜像（7.11 GB）已删除。
 
-## 后续建议
+## 镜像体积的真正原因（已定位并修复）
 
-本地 Dockerfile 里的 `yarn install --production` 不可靠；正式打包应先在 Linux 构建阶段完整安装依赖，
-或在构建后校验所有启用插件的 `dist/server` 可 `require`。当前镜像是测试用途的 commit 产物。
+4.47 GB 版本用 `yarn install --frozen-lockfile`（完整安装 devDependencies）来补依赖，
+导致 `node_modules` 达 2.6 GB，比官方 839 MB 大 3 倍；另外还 COPY 了 578 MB 的 `packages/` 源码与 94 MB 文档。
+
+**根因是构建时 `.dockerignore` 用了 `**/node_modules`**，它连插件构建产物里已经打包好的
+`packages/plugins/@nocobase/*/dist/node_modules` 也排除了。NocoBase 的 `yarn build` 会把插件运行时依赖
+（如 `@langchain/*`、`@aws-sdk/*`、`nodejs-snowflake`）打包进各插件的 `dist/node_modules`；
+一旦被排除，就只能靠完整 devDependencies 补，镜像因此膨胀。
+
+修正：
+
+- `.dockerignore` 只排除根 `node_modules` 与工作区顶层 `node_modules`，**保留 `dist/node_modules`**
+- Dockerfile 改回 `yarn install --frozen-lockfile --production`，与官方一致
+- 保留构建期 `require()` 校验，缺依赖仍会构建失败
+
+重新构建后镜像 **3.17 GB**（node_modules 1.6 GB），三个接口 200、浏览器无 `Not Found`、无 4xx。
+与官方 2.64 GB 的剩余差距主要来自本 fork 的 `packages/` 源码（643 MB），官方镜像只有发布产物没有源码；
+不影响运行，如需进一步瘦身可在构建上下文中排除 `src/`、`__tests__/`，只保留 `dist/`、`lib/`、`es/`。
+
+主 tag `nocobase-perf:v2.2.53-optimized` 已指向精简后的 3.17 GB 镜像，4.47 GB 的旧镜像已删除。
+

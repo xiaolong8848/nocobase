@@ -6,11 +6,11 @@ WORKDIR /app/nocobase
 
 COPY . /app/nocobase/
 
-# --production 在 Yarn 1 workspaces 下漏装了多个插件服务端依赖（ai/workflow/file-manager 等），
-# 导致插件加载失败、API 404。改为完整安装；cleanup 脚本会移除文档/source map 控制体积。
+# Yarn 1 workspaces 下用 --production 安装根依赖；插件运行时依赖已打包在各插件
+# dist/node_modules 中（由 yarn build 生成），必须随构建上下文一起 COPY。
 RUN yarn config set registry https://registry.npmmirror.com \
     && yarn config set network-timeout 600000 -g \
-    && yarn install --frozen-lockfile \
+    && yarn install --frozen-lockfile --production \
     && sh /app/nocobase/docker/nocobase/cleanup-node-modules.sh /app/nocobase \
     && node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")' \
     && rm -rf /usr/local/share/.cache/yarn /root/.cache/yarn
