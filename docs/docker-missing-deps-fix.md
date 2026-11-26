@@ -46,6 +46,20 @@ Cannot find module 'lru-cache(v11)'        → workflow 插件 load() 失败
 - 浏览器刷新 `0tp8e62tgq6`：无 `ant-notification-notice`，无 4xx 请求，表格正常（该页 pageSize=10）
 - 镜像已用 `docker commit` 更新，重建容器后依赖仍在
 
+## 遗留问题的最终处理
+
+`docker/nocobase/Dockerfile-perf-local` 已修正：
+
+- 去掉 `--production`，改为 `yarn install --frozen-lockfile`（Yarn 1 workspaces 下 `--production`
+  会漏装插件服务端依赖）
+- 设置 `registry.npmmirror.com`，规避构建时 npm 官方源 TLS 抖动
+- 构建期加校验：`require()` 三个关键插件 server 入口，缺依赖直接让镜像构建失败
+
+从修正后的 Dockerfile **全新构建**镜像 `nocobase-perf:v2.2.53-optimized-clean`（4.47 GB），
+并用它重建 13011 容器验证：3 个接口全部 200、浏览器无 `Not Found` 通知、无 4xx 请求、
+启动后无持续错误（仅首请求有一次瞬时 auth 日志，后续 0）。
+该镜像已重新打上主 tag `nocobase-perf:v2.2.53-optimized`，旧的手工 commit 大镜像（7.11 GB）已删除。
+
 ## 后续建议
 
 本地 Dockerfile 里的 `yarn install --production` 不可靠；正式打包应先在 Linux 构建阶段完整安装依赖，

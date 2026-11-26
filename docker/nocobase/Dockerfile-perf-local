@@ -6,9 +6,13 @@ WORKDIR /app/nocobase
 
 COPY . /app/nocobase/
 
-RUN yarn config set network-timeout 600000 -g \
-    && yarn install --frozen-lockfile --production \
+# --production 在 Yarn 1 workspaces 下漏装了多个插件服务端依赖（ai/workflow/file-manager 等），
+# 导致插件加载失败、API 404。改为完整安装；cleanup 脚本会移除文档/source map 控制体积。
+RUN yarn config set registry https://registry.npmmirror.com \
+    && yarn config set network-timeout 600000 -g \
+    && yarn install --frozen-lockfile \
     && sh /app/nocobase/docker/nocobase/cleanup-node-modules.sh /app/nocobase \
+    && node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")' \
     && rm -rf /usr/local/share/.cache/yarn /root/.cache/yarn
 
 FROM node:22-bookworm-slim
