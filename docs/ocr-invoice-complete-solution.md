@@ -112,6 +112,10 @@
 要点：只把 OCR/文字层文本+坐标+schema 发给模型，不发送原始文件；规则置信度低时才调用；
 云端返回后仍做 Schema + 金额等式校验；密钥只在 ocr-service 服务端；失败回退规则结果。
 
+**OCR Provider 可配置**：除本地 OCR 外，还支持 `cloud-vl`（多模态模型直接识别图片/PDF）与
+`cloud-ocr`（厂商发票识别 API），通过部署环境变量、NocoBase 系统设置、调用层参数三层配置；
+默认 local，外发必须显式开启并记录审计。详见 `docs/ocr-provider-configuration.md`。
+
 ---
 
 ## 5. JSON Schema 与校验
