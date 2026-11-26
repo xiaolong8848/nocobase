@@ -105,30 +105,12 @@
 
 ---
 
-## 4. 轻量 LLM（仅用于 JSON 兜底）
+## 4. 大模型（已改为云端 API）
 
-### 4.1 选型
-
-| 模型 | 体积(Q4_K_M) | 内存 | CPU 速度 | 用途 |
-|---|---:|---:|---:|---|
-| **Qwen3-1.7B** | ~1.2GB | ~2GB | 25–40 tok/s（4–8 核） | **首选**，中文 JSON 抽取更稳 |
-| Qwen3-0.6B | ~0.5GB | ~1GB | 更快 | 简单字段、边缘场景 |
-
-运行方式：`llama.cpp` 的 `llama-server`，OpenAI 兼容 `/v1/chat/completions`，
-支持 `response_format: {type:"json_object", schema:{...}}` 的 **JSON Schema 约束输出**（等价 GBNF grammar）。
-注意：已知问题——`$defs`/嵌套引用、thinking 模式开启时约束可能静默失效，需关闭 thinking 并在服务端再做一次 JSON Schema 校验。
-
-### 4.2 使用策略（必须节流）
-
-- **仅在规则抽取置信度低或版式未知时调用**，不是默认路径
-- 输入只给“文本行 + 坐标 + schema”，不给图片（避免多模态大模型）
-- Prompt：系统提示限定“只输出符合 schema 的 JSON，不得编造；无值填空字符串/0”
-- 输出二次校验：金额等式、税率集合、日期格式；失败则写 `warnings` 并回退规则结果
-- 容器同样内网隔离；模型文件构建镜像时预置，避免冷启动下载
-
-### 4.3 端点
-
-`POST /llm/structure`，body `{ text, boxes?, schema }` → `{ json, warnings }`；侧载服务内部调用 llama-server。
+原本地 llama.cpp 方案已放弃，改为联网大模型（阿里云百炼 DashScope OpenAI 兼容接口，`qwen-flash`/`qwen-plus`，
+`response_format: json_schema` 严格结构化输出）。详见 `docs/cloud-llm-integration.md`。
+要点：只把 OCR/文字层文本+坐标+schema 发给模型，不发送原始文件；规则置信度低时才调用；
+云端返回后仍做 Schema + 金额等式校验；密钥只在 ocr-service 服务端；失败回退规则结果。
 
 ---
 
