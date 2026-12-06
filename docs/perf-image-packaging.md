@@ -6,12 +6,29 @@
 ## 命令
 
 ```bash
-# 默认：从 nocobase-perf:v2.2.53-optimized 生成 nocobase-perf:v2.2.53-release
+# 默认：从 nocobase-perf:v2.2.55-optimized 生成 nocobase-perf:v2.2.55-release
 bash scripts/build-perf-image.sh
 
 # 指定源镜像 / 目标镜像
 bash scripts/build-perf-image.sh <源镜像> <目标镜像>
 ```
+
+源镜像（含完整构建产物）用脚本构建：
+
+```bash
+bash scripts/build-perf-optimized.sh
+# 或指定标签
+bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.55-optimized
+```
+
+脚本会把宿主 `yarn cache dir` 通过 `--build-context yarncache=...` 挂进构建，命中缓存时使用
+`--prefer-offline`，通常 1–2 分钟装完。本机代理网络直接拉取上千个包时会出现长时间卡住或
+`tlsv1 alert protocol version`；没有缓存（CI）时传空目录 `docker/nocobase/empty-yarn-cache` 回退联网安装。
+
+构建上下文排除规则见 `docker/nocobase/Dockerfile-perf-local.dockerignore`（BuildKit 优先读取与
+Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.dockerignore`）。该文件只排除根
+`node_modules`、`.git`、`docs`、`storage` 等，**保留 `packages/**/dist` 与 `packages/**/node_modules`**，
+避免插件运行时依赖缺失导致的 404 / Not Found。
 
 ## 它做什么
 
@@ -28,10 +45,11 @@ bash scripts/build-perf-image.sh <源镜像> <目标镜像>
 
 | 项 | 值 |
 |---|---|
-| 目标镜像 `nocobase-perf:v2.2.53-release` | **3.01 GB**（源镜像 3.17 GB；容器内实际文件系统约 2.1 GB） |
-| 三个关键接口 | 全部 200 |
-| 浏览器 `0tp8e62tgq6` | 无 `Not Found` 通知、无 4xx、表格正常 |
-| 启动后错误日志 | 0 |
+| `v2.2.53` 目标镜像 | **3.01 GB**（源镜像 3.17 GB） |
+| `v2.2.55` 目标镜像 | **3.01 GB**（源镜像 3.17 GB，`v2.2.55-optimized` / `v2.2.55-release`） |
+| 三个关键接口 | 全部 200（`aiEmployees:listByUser`、`aiConversations:unreadCounts`、`userWorkflowTasks:listMine`） |
+| 浏览器（`/v/` 登录后进入性能页面） | 表格正常，XHR/Fetch 无 4xx/5xx、无 console error |
+| 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
 
 与官方 2.64 GB 的差距主要是 root `node_modules` 1.6 GB（官方 839 MB）。
 原因是本 fork 的 159 个工作区包仍带有部分 dev 依赖被 Yarn 提升；若需进一步压缩，
@@ -42,11 +60,11 @@ bash scripts/build-perf-image.sh <源镜像> <目标镜像>
 当 fork 源码或性能优化有更新时：
 
 ```bash
-# 1. 构建并验证源镜像（含完整构建产物与依赖）
-cp .dockerignore /tmp/di.bak
-#   ...临时 .dockerignore 保留 dist/node_modules、排除 root node_modules...
-docker build -f docker/nocobase/Dockerfile-perf-local -t nocobase-perf:v2.2.53-optimized <context>
-cp /tmp/di.bak .dockerignore
+# 0. 先完成源码构建（更新 packages/**/dist 与 packages/core/app/dist/client/v）
+yarn build
+
+# 1. 构建并验证源镜像（含完整构建产物与依赖，自动使用宿主 Yarn 缓存）
+bash scripts/build-perf-optimized.sh
 
 # 2. 启动容器，确认 3 个接口 200、无错误日志
 

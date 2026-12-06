@@ -1,0 +1,21 @@
+# 构建上下文排除项（对应 Dockerfile-perf-local）。
+# BuildKit 会优先使用与 Dockerfile 同名的 `<Dockerfile>.dockerignore`。
+# 关键：必须保留 packages 下各包的 dist/node_modules 等发布产物，
+# 因为最终镜像直接复用本地 `yarn build` 的结果，且插件运行时依赖打包在 dist/node_modules 内。
+# 只排除根目录 node_modules（由 builder 阶段 `yarn install --production` 重新安装）。
+
+node_modules
+.git
+.github
+.idea
+.vscode
+storage
+uploads
+docs
+*.sqlite
+*.log
+.verdaccio-storage
+coverage
+.dockerignore
+Dockerfile
+docker-compose*.yml

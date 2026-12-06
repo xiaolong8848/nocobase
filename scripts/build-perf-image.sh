@@ -5,11 +5,11 @@
 # 用法:
 #   bash scripts/build-perf-image.sh [源镜像] [目标镜像]
 # 默认:
-#   bash scripts/build-perf-image.sh nocobase-perf:v2.2.53-optimized nocobase-perf:v2.2.53-release
+#   bash scripts/build-perf-image.sh nocobase-perf:v2.2.55-optimized nocobase-perf:v2.2.55-release
 set -euo pipefail
 
-BASE="${1:-nocobase-perf:v2.2.53-optimized}"
-TAG="${2:-nocobase-perf:v2.2.53-release}"
+BASE="${1:-nocobase-perf:v2.2.55-optimized}"
+TAG="${2:-nocobase-perf:v2.2.55-release}"
 PRUNED="${TAG}-pruned"
 CONTEXT="$(mktemp -d)"
 CID=""
