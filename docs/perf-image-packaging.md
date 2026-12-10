@@ -21,9 +21,21 @@ bash scripts/build-perf-optimized.sh
 bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.55-optimized
 ```
 
-脚本会把宿主 `yarn cache dir` 通过 `--build-context yarncache=...` 挂进构建，命中缓存时使用
-`--prefer-offline`，通常 1–2 分钟装完。本机代理网络直接拉取上千个包时会出现长时间卡住或
-`tlsv1 alert protocol version`；没有缓存（CI）时传空目录 `docker/nocobase/empty-yarn-cache` 回退联网安装。
+脚本使用两段式构建，**依赖不重复安装、也不重复下载**：
+
+| 层 | 镜像 | 何时重建 |
+|---|---|---|
+| 依赖基镜像 | `nocobase-perf:deps` | `yarn.lock`、任一 `package.json`、Dockerfile/清理脚本或 `patches/` 变化时 |
+| 应用镜像 | `nocobase-perf:<tag>-optimized` | 每次打包（只 COPY 本地 `yarn build` 产物，约 20–30 秒） |
+
+依赖指纹由 `scripts/yarn-deps-fingerprint.sh` 计算，写入基镜像 label `perf.deps.fingerprint`；
+指纹一致就直接 `FROM nocobase-perf:deps` 覆盖产物，完全不执行 `yarn install`、不访问 npm。
+需要强制重建时用 `FORCE_DEPS=1 bash scripts/build-perf-optimized.sh`。
+
+依赖安装会把宿主 `yarn cache dir` 通过 `--build-context yarncache=...` 挂进构建并走 `--offline`：
+本机代理直接拉取上千个包会出现长时间卡住或 `tlsv1 alert protocol version`。
+所以**依赖有更新时，先在宿主机执行一次 `yarn install`**（本地构建本来也需要），把新包预热进缓存，
+再打包即可离线完成。没有缓存（CI）时传空目录 `docker/nocobase/empty-yarn-cache` 回退联网安装。
 
 构建上下文排除规则见 `docker/nocobase/Dockerfile-perf-local.dockerignore`（BuildKit 优先读取与
 Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.dockerignore`）。该文件只排除根
@@ -45,8 +57,10 @@ Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.docke
 
 | 项 | 值 |
 |---|---|
-| `v2.2.53` 目标镜像 | **3.01 GB**（源镜像 3.17 GB） |
-| `v2.2.55` 目标镜像 | **3.01 GB**（源镜像 3.17 GB，`v2.2.55-optimized` / `v2.2.55-release`） |
+| `v2.2.53` 目标镜像 | 3.01 GB（旧单段构建） |
+| `v2.2.55` 目标镜像 | **3.21 GB**（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
+| 依赖不变时的打包耗时 | **约 23 秒**（无 `yarn install`、无网络请求） |
+| 依赖变化时的重建耗时 | 约 3–5 分钟（离线安装约 90 秒 + 应用层） |
 | 三个关键接口 | 全部 200（`aiEmployees:listByUser`、`aiConversations:unreadCounts`、`userWorkflowTasks:listMine`） |
 | 浏览器（`/v/` 登录后进入性能页面） | 表格正常，XHR/Fetch 无 4xx/5xx、无 console error |
 | 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
@@ -63,7 +77,7 @@ Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.docke
 # 0. 先完成源码构建（更新 packages/**/dist 与 packages/core/app/dist/client/v）
 yarn build
 
-# 1. 构建并验证源镜像（含完整构建产物与依赖，自动使用宿主 Yarn 缓存）
+# 1. 构建并验证源镜像；依赖未变化时直接复用 deps 基镜像
 bash scripts/build-perf-optimized.sh
 
 # 2. 启动容器，确认 3 个接口 200、无错误日志
@@ -71,3 +85,15 @@ bash scripts/build-perf-optimized.sh
 # 3. 生成官方形态的精简镜像
 bash scripts/build-perf-image.sh
 ```
+
+依赖更新的场景（合并了上游、`yarn.lock` / `package.json` 变化）：
+
+```bash
+yarn install     # 宿主机预热 Yarn 缓存，同时本地构建也需要
+yarn build
+bash scripts/build-perf-optimized.sh   # 指纹不匹配 → 自动重建 deps 基镜像（离线安装）
+bash scripts/build-perf-image.sh
+```
+
+`scripts/build-perf-optimized.sh` 会打印当前指纹与基镜像指纹，便于确认是否真的跳过了安装。
+旧版本遗留的依赖基镜像可手动清理：`docker rmi nocobase-perf:deps`（下次打包会重建）。

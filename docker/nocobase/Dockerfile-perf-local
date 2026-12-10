@@ -1,10 +1,19 @@
-# 用当前 fork 的源码 + 已构建产物打包本地性能验证镜像。
-# 多阶段构建：安装/清理留在 builder 层，最终镜像只保留精简后的运行时文件。
+# syntax=docker/dockerfile:1
 #
-# 依赖安装默认使用宿主 Yarn 缓存（通过 --build-context yarncache=<yarn cache dir> 挂入）：
-# 代理网络在拉取上千个包时容易卡住或报 TLS 错误，缓存命中后可在 1–2 分钟内完成。
-# 没有可用缓存时（例如 CI），传入空目录即可回退到联网安装。
-FROM node:22-bookworm-slim AS builder
+# 两段式打包：
+#   deps-build：安装依赖，只在 yarn.lock / 各 package.json / 本文件变化时重建
+#   app       ：从依赖基镜像出发，只覆盖本地 `yarn build` 产物，不再访问 npm
+#
+# 依赖安装使用宿主 Yarn 缓存（--build-context yarncache=<yarn cache dir>）做离线安装：
+# 代理网络直接拉取上千个包时会长时间卡住或报 TLS 错误（tlsv1 alert protocol version）。
+# 缓存由宿主 `yarn install` 预热；没有缓存时（例如 CI），传入空目录
+# docker/nocobase/empty-yarn-cache 回退联网。
+ARG DEPS_IMAGE=nocobase-perf:deps
+
+# ---------------------------------------------------------------------------
+# 依赖基镜像：源码 + 完整 node_modules，构建一次后复用
+# ---------------------------------------------------------------------------
+FROM node:22-bookworm-slim AS deps-build
 
 WORKDIR /app/nocobase
 
@@ -15,24 +24,29 @@ COPY . /app/nocobase/
 RUN --mount=type=bind,from=yarncache,source=.,target=/yarn-seed,ro \
     sh -c 'mkdir -p /usr/local/share/.cache/yarn/v6 \
       && (cp -a /yarn-seed/. /usr/local/share/.cache/yarn/v6/ 2>/dev/null || true) \
-      && if [ -n "$(ls -A /yarn-seed 2>/dev/null)" ]; then PREFER_OFFLINE=--prefer-offline; fi \
+      && if find /yarn-seed -maxdepth 1 -type d -name "npm-*" -print -quit 2>/dev/null | grep -q .; then INSTALL_MODE=--offline; fi \
       && yarn config set registry https://registry.npmmirror.com \
       && yarn config set strict-ssl false \
       && yarn config set network-timeout 30000 \
-      && yarn install --frozen-lockfile --production $PREFER_OFFLINE --network-concurrency 8' \
+      && yarn install --frozen-lockfile --production $INSTALL_MODE --network-concurrency 8' \
     && sh /app/nocobase/docker/nocobase/cleanup-node-modules.sh /app/nocobase \
     && node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")' \
     && rm -rf /usr/local/share/.cache/yarn /root/.cache/yarn
 
-FROM node:22-bookworm-slim
+# ---------------------------------------------------------------------------
+# 应用镜像：复用依赖基镜像的 node_modules，只覆盖当前构建产物
+# ---------------------------------------------------------------------------
+FROM ${DEPS_IMAGE} AS app
+
+WORKDIR /app/nocobase
+
+COPY . /app/nocobase/
+
+RUN node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")'
 
 ENV NOCOBASE_RUNNING_IN_DOCKER=true \
     NB_SKIP_STARTUP_UPDATE=1 \
     TZ=UTC
-
-WORKDIR /app/nocobase
-
-COPY --from=builder /app/nocobase /app/nocobase
 
 RUN ln -sf /app/nocobase/node_modules/.bin/nb /usr/local/bin/nb \
     && mkdir -p /app/nocobase/storage/uploads \
