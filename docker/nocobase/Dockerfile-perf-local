@@ -4,10 +4,11 @@
 #   deps-build：安装依赖，只在 yarn.lock / 各 package.json / 本文件变化时重建
 #   app       ：从依赖基镜像出发，只覆盖本地 `yarn build` 产物，不再访问 npm
 #
-# 依赖安装使用宿主 Yarn 缓存（--build-context yarncache=<yarn cache dir>）做离线安装：
+# 依赖安装全部走本地缓存：
+#   yarncache   宿主 Yarn 缓存（`yarn cache dir`），包体从这里离线安装；
+#   esbuildbin  docker/nocobase/.cache/esbuild，即 esbuild 自己的平台二进制缓存目录。
 # 代理网络直接拉取上千个包时会长时间卡住或报 TLS 错误（tlsv1 alert protocol version）。
-# 缓存由宿主 `yarn install` 预热；没有缓存时（例如 CI），传入空目录
-# docker/nocobase/empty-yarn-cache 回退联网。
+# 任一缓存缺失时（例如 CI 首次构建），自动回退联网安装。
 ARG DEPS_IMAGE=nocobase-perf:deps
 
 # ---------------------------------------------------------------------------
@@ -22,16 +23,11 @@ COPY . /app/nocobase/
 # Yarn 1 workspaces 下用 --production 安装根依赖；插件运行时依赖已打包在各插件
 # dist/node_modules 中（由 yarn build 生成），必须随构建上下文一起 COPY。
 RUN --mount=type=bind,from=yarncache,source=.,target=/yarn-seed,ro \
-    sh -c 'mkdir -p /usr/local/share/.cache/yarn/v6 \
-      && (cp -a /yarn-seed/. /usr/local/share/.cache/yarn/v6/ 2>/dev/null || true) \
-      && if find /yarn-seed -maxdepth 1 -type d -name "npm-*" -print -quit 2>/dev/null | grep -q .; then INSTALL_MODE=--offline; fi \
-      && yarn config set registry https://registry.npmmirror.com \
-      && yarn config set strict-ssl false \
-      && yarn config set network-timeout 30000 \
-      && yarn install --frozen-lockfile --production $INSTALL_MODE --network-concurrency 8' \
+    --mount=type=bind,from=esbuildbin,source=.,target=/esbuild-seed,ro \
+    sh /app/nocobase/docker/nocobase/install-deps-offline.sh \
     && sh /app/nocobase/docker/nocobase/cleanup-node-modules.sh /app/nocobase \
     && node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")' \
-    && rm -rf /usr/local/share/.cache/yarn /root/.cache/yarn
+    && rm -rf /usr/local/share/.cache/yarn /root/.cache/yarn /root/.cache/esbuild
 
 # ---------------------------------------------------------------------------
 # 应用镜像：复用依赖基镜像的 node_modules，只覆盖当前构建产物

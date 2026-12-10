@@ -79,3 +79,6 @@ openspec/
 /skills
 /skills-lock.json
 paseo.json
+
+# 本地打包缓存（esbuild 平台二进制等），不入库
+/docker/nocobase/.cache/

@@ -6,7 +6,8 @@
 #   yarn.lock、各 package.json、Dockerfile/清理脚本、patches 变化 → 重新安装依赖
 #   仅源码/构建产物变化 → 直接复用基镜像，只覆盖 packages/ 与 dist，不访问 npm
 #
-# 依赖安装优先使用宿主 Yarn 缓存；没有缓存时回退联网安装。
+# 依赖安装全部走本地缓存：Yarn 包来自宿主 `yarn cache dir`，esbuild 平台二进制来自
+# docker/nocobase/.cache/esbuild（脚本会自动从已有镜像里提取一次）。缓存缺失时回退联网安装。
 #
 # 用法:
 #   bash scripts/build-perf-optimized.sh [镜像标签]
@@ -22,6 +23,7 @@ TAG="${1:-nocobase-perf:v2.2.55-optimized}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEPS_IMAGE="${DEPS_IMAGE:-nocobase-perf:deps}"
 EMPTY_CACHE="$ROOT/docker/nocobase/empty-yarn-cache"
+ESBUILD_CACHE="$ROOT/docker/nocobase/.cache/esbuild"
 
 if ! command -v yarn >/dev/null 2>&1; then
   for node_bin in "$HOME"/.nvm/versions/node/*/bin; do
@@ -59,11 +61,13 @@ fi
 echo "依赖指纹: ${FINGERPRINT}（基镜像当前: ${CURRENT_FINGERPRINT:-无}）"
 
 if [ "${FORCE_DEPS:-0}" = "1" ] || [ "$CURRENT_FINGERPRINT" != "$FINGERPRINT" ]; then
-  echo "依赖有变化，重建基镜像 $DEPS_IMAGE ..."
+  echo "依赖有变化，重建基镜像 ${DEPS_IMAGE} ..."
+  bash "$ROOT/scripts/ensure-esbuild-binary.sh"
   docker build \
     --progress=plain \
     --target deps-build \
     --build-context "yarncache=$YARN_CACHE_DIR" \
+    --build-context "esbuildbin=$ESBUILD_CACHE" \
     --label "perf.deps.fingerprint=$FINGERPRINT" \
     -f "$ROOT/docker/nocobase/Dockerfile-perf-local" \
     -t "$DEPS_IMAGE" \

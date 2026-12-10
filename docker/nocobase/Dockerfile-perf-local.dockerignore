@@ -6,6 +6,9 @@
 
 node_modules
 .git
+# 本地 esbuild 二进制缓存，通过 --build-context 单独挂入
+docker/nocobase/.cache
+
 .github
 .idea
 .vscode

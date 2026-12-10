@@ -32,10 +32,30 @@ bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.55-optimized
 指纹一致就直接 `FROM nocobase-perf:deps` 覆盖产物，完全不执行 `yarn install`、不访问 npm。
 需要强制重建时用 `FORCE_DEPS=1 bash scripts/build-perf-optimized.sh`。
 
-依赖安装会把宿主 `yarn cache dir` 通过 `--build-context yarncache=...` 挂进构建并走 `--offline`：
-本机代理直接拉取上千个包会出现长时间卡住或 `tlsv1 alert protocol version`。
-所以**依赖有更新时，先在宿主机执行一次 `yarn install`**（本地构建本来也需要），把新包预热进缓存，
-再打包即可离线完成。没有缓存（CI）时传空目录 `docker/nocobase/empty-yarn-cache` 回退联网安装。
+依赖安装全部走本地缓存，**依赖有变化时也不从 npm 下载**：
+
+| 缓存 | 位置 | 作用 |
+|---|---|---|
+| Yarn 包缓存 | `yarn cache dir`（挂载为 `/yarn-seed`） | 包体，命中后 `yarn install --offline` |
+| esbuild 平台二进制 | `docker/nocobase/.cache/esbuild/` | `@umijs/deps` 内 esbuild 的 postinstall 会绕过 Yarn 缓存用 npm 单独下二进制 |
+
+esbuild 二进制由 `scripts/ensure-esbuild-binary.sh` 从已有镜像（`nocobase-perf:deps` 或 `*-optimized`）
+里提取一次，放进 esbuild 自己的缓存目录布局 `bin/<包名>@<版本>`；`@umijs/deps` 里的 esbuild 0.12.15
+恰好会读这个目录，命中后既不执行 npm、也不访问网络（该文件必须先拷进可写层，因为 install.js
+命中后会对缓存文件 `utimes`，只读挂载会 EROFS 并退化成下载）。
+
+依赖更新（合并上游、`yarn.lock` 变化）时，先在宿主机执行一次 `yarn install` 把新包预热进缓存，
+打包即可离线完成。本机代理直接拉取上千个包会出现长时间卡住或 `tlsv1 alert protocol version`。
+CI 没有缓存时传空目录 `docker/nocobase/empty-yarn-cache` 回退联网安装。
+
+可用「断网构建」验证这一点（依赖层强制重跑，仍然成功，本机实测约 2 分钟）：
+
+```bash
+docker build --network none --no-cache-filter deps-build --target deps-build \
+  --build-context "yarncache=$(yarn cache dir)" \
+  --build-context "esbuildbin=docker/nocobase/.cache/esbuild" \
+  -f docker/nocobase/Dockerfile-perf-local -t nocobase-perf:deps-nonet .
+```
 
 构建上下文排除规则见 `docker/nocobase/Dockerfile-perf-local.dockerignore`（BuildKit 优先读取与
 Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.dockerignore`）。该文件只排除根
@@ -58,9 +78,10 @@ Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.docke
 | 项 | 值 |
 |---|---|
 | `v2.2.53` 目标镜像 | 3.01 GB（旧单段构建） |
-| `v2.2.55` 目标镜像 | **3.21 GB**（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
-| 依赖不变时的打包耗时 | **约 23 秒**（无 `yarn install`、无网络请求） |
-| 依赖变化时的重建耗时 | 约 3–5 分钟（离线安装约 90 秒 + 应用层） |
+| `v2.2.55` 目标镜像 | **3.19 GB**（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
+| 依赖不变时的打包耗时 | **13–25 秒**（无 `yarn install`、无网络请求） |
+| 依赖变化时的重建耗时 | 约 3.5 分钟（离线安装约 2 分钟 + 覆盖产物 10 秒） |
+| 断网（`--network none`）重建依赖层 | 成功（证明依赖安装不访问网络） |
 | 三个关键接口 | 全部 200（`aiEmployees:listByUser`、`aiConversations:unreadCounts`、`userWorkflowTasks:listMine`） |
 | 浏览器（`/v/` 登录后进入性能页面） | 表格正常，XHR/Fetch 无 4xx/5xx、无 console error |
 | 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
