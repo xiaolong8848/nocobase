@@ -6,7 +6,7 @@
 ## 命令
 
 ```bash
-# 默认：从 nocobase-perf:v2.2.55-optimized 生成 nocobase-perf:v2.2.55-release
+# 默认：从 nocobase-perf:v2.2.59-optimized 生成 nocobase-perf:v2.2.59-release
 bash scripts/build-perf-image.sh
 
 # 指定源镜像 / 目标镜像
@@ -18,7 +18,7 @@ bash scripts/build-perf-image.sh <源镜像> <目标镜像>
 ```bash
 bash scripts/build-perf-optimized.sh
 # 或指定标签
-bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.55-optimized
+bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.59-optimized
 ```
 
 脚本使用两段式构建，**依赖不重复安装、也不重复下载**：
@@ -113,6 +113,35 @@ docker run --rm --entrypoint node nocobase-perf:deps \
 代价：镜像内不再能执行 `yarn build` / `yarn test` / `nocobase dev`（构建在宿主机做）；
 `nb`（v2 作者 CLI）在本镜像里本来就不保证可用（2.2.59 之前就因 esbuild 版本不匹配失败）。
 
+## 官方 `-full` 形态
+
+官方 `2.2.x` 除默认镜像（带 nginx）外还有一个 `-full` 变体：在 runtime-base 里额外装了
+nginx 1.30.7、LibreOffice 24.8.3.2、Oracle Instant Client 19.25、mysql/mysqldump 8.0.39、
+pg_dump 16 + 17、Noto CJK / Liberation 字体。`release` 镜像没有这些组件
+（备份插件会报 `pg_dump not found`），需要完整能力时在 `release` 之上再打一层：
+
+```bash
+bash scripts/build-perf-full.sh
+# 默认：nocobase-perf:v2.2.59-release → nocobase-perf:v2.2.59-release-full
+# 指定源镜像 / 目标镜像
+bash scripts/build-perf-full.sh <源镜像> <目标镜像>
+```
+
+脚本按 `docker/nocobase/Dockerfile-perf-full` 安装 runtime-base（与官方 `Dockerfile-full` 相同的包、
+版本与来源），再 `docker export | docker import` squash 掉 apt/dpkg 中间层。`USE_ALIYUN_MIRROR=0`
+可切回官方源（默认 1 走阿里云）。首次构建约 36 分钟（主要耗在下载 56 MB 中文字体与 LibreOffice，
+`assets` 阶段约 9 分钟、apt/dpkg 阶段约 25 分钟）；层缓存命中后重建只需几十秒。
+
+nginx 默认不启用，应用仍直接监听 `APP_PORT`（与本仓库其它镜像一致）。需要官方 full 形态的
+nginx 反向代理时加环境变量：
+
+```bash
+docker run ... -e NOCOBASE_PROXY_PROVIDER=nginx nocobase-perf:v2.2.59-release-full
+```
+
+入口脚本会执行 `yarn nocobase create-nginx-conf`、把配置链到 `/etc/nginx/conf.d/nocobase.conf`、
+启动 nginx 监听 80，并让应用默认退到 13000；访问 `http://host/` 即可。非 full 镜像设置该变量会直接报错退出。
+
 ## 验证结果
 
 | 项 | 值 |
@@ -133,9 +162,16 @@ docker run --rm --entrypoint node nocobase-perf:deps \
 | 浏览器（`/v/` 登录后进入性能页面） | 表格正常（1 行 + 11 行），103 个请求 0 失败；唯一 404 是数据库引用但容器内不存在的 `logo-a6ppiq.png`（裁剪前同样存在） |
 | 文件上传 | `attachments:create` 200 |
 | Excel 导出（exceljs） | `perf_table:export` 200，产出 22 KB xlsx |
-| 备份（archiver） | 插件自带 `archiver` 打包可用；`backups:create` 报 `pg_dump not found`，裁剪前后一致（镜像未装 postgresql-client） |
+| 备份（archiver） | 插件自带 `archiver` 打包可用；`release` 镜像 `backups:create` 报 `pg_dump not found`（未装 postgresql-client），full 镜像见下 |
 | 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
 | 2.2.51 → 2.2.59 升级 | `yarn nocobase upgrade` 成功（4.2–6.3 秒，`applicationVersion` 写入 2.2.59） |
+| `v2.2.59` full 镜像 | **2.93 GB**（`docker images`，`v2.2.59-release-full`） |
+| full `docker save \| gzip` 压缩体积 | **655 MB**（官方 `2.2.59-full` 625 MB，差 30 MB 与精简版差距一致） |
+| full 组件版本 | nginx 1.30.7、LibreOffice 24.8.3.2、Oracle Instant Client 19.25、mysql/mysqldump 8.0.39、pg_dump 16.16 + 17.12、Noto Sans CJK 10 个字体文件 |
+| full LibreOffice 无头转换 | `soffice --headless --convert-to pdf` 成功，产出 10 KB PDF |
+| full 备份 | `backups:create` 200，生成 1.7 MB `.nbdata`（zip 内含 `data`、`uploads/`、`_metadata.json`、`aes_key.dat`） |
+| full 默认模式回归 | `getInfo` 200、三个关键接口 200、`perf_table:list?pageSize=50` 17 ms、上传 200、Excel 导出 22 KB xlsx、`upgrade` 4.46 秒、`MODULE_NOT_FOUND` 0 |
+| full nginx 模式 | `NOCOBASE_PROXY_PROVIDER=nginx`：nginx 监听 80、应用监听 13000，页面表格 1 行 + 11 行，console 无报错，`getInfo` 200 |
 
 > 镜像内设置了 `NB_SKIP_STARTUP_UPDATE=1`，启动时不会自动升级数据库。跨版本部署需要在容器内先执行
 > `yarn nocobase upgrade`（或去掉该环境变量），再启动服务。
@@ -159,6 +195,9 @@ bash scripts/build-perf-optimized.sh
 
 # 3. 生成官方形态的精简镜像
 bash scripts/build-perf-image.sh
+
+# 4.（可选）生成官方 full 形态镜像（nginx / LibreOffice / Oracle / mysql / pg_dump）
+bash scripts/build-perf-full.sh
 ```
 
 依赖更新的场景（合并了上游、`yarn.lock` / `package.json` 变化）：

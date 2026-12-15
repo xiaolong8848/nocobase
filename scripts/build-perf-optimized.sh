@@ -12,14 +12,14 @@
 # 用法:
 #   bash scripts/build-perf-optimized.sh [镜像标签]
 # 默认:
-#   bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.55-optimized
+#   bash scripts/build-perf-optimized.sh nocobase-perf:v2.2.59-optimized
 #
 # 环境变量:
 #   FORCE_DEPS=1        强制重建依赖基镜像
 #   DEPS_IMAGE=<tag>    自定义依赖基镜像标签（默认 nocobase-perf:deps）
 set -euo pipefail
 
-TAG="${1:-nocobase-perf:v2.2.55-optimized}"
+TAG="${1:-nocobase-perf:v2.2.59-optimized}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 DEPS_IMAGE="${DEPS_IMAGE:-nocobase-perf:deps}"
 EMPTY_CACHE="$ROOT/docker/nocobase/empty-yarn-cache"
