@@ -78,13 +78,18 @@ Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.docke
 | 项 | 值 |
 |---|---|
 | `v2.2.53` 目标镜像 | 3.01 GB（旧单段构建） |
-| `v2.2.55` 目标镜像 | **3.19 GB**（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
+| `v2.2.55` 目标镜像 | 3.19 GB（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
+| `v2.2.59` 目标镜像 | **3.20 GB**（`v2.2.59-release`；依赖基镜像 3.43 GB 复用） |
 | 依赖不变时的打包耗时 | **13–25 秒**（无 `yarn install`、无网络请求） |
 | 依赖变化时的重建耗时 | 约 3.5 分钟（离线安装约 2 分钟 + 覆盖产物 10 秒） |
 | 断网（`--network none`）重建依赖层 | 成功（证明依赖安装不访问网络） |
 | 三个关键接口 | 全部 200（`aiEmployees:listByUser`、`aiConversations:unreadCounts`、`userWorkflowTasks:listMine`） |
 | 浏览器（`/v/` 登录后进入性能页面） | 表格正常，XHR/Fetch 无 4xx/5xx、无 console error |
 | 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
+| 2.2.51 → 2.2.59 升级 | `nb upgrade` 成功（6.3 秒，`applicationVersion` 写入 2.2.59） |
+
+> 镜像内设置了 `NB_SKIP_STARTUP_UPDATE=1`，启动时不会自动升级数据库。跨版本部署需要在容器内先执行
+> `yarn nocobase upgrade`（或去掉该环境变量），再启动服务。
 
 与官方 2.64 GB 的差距主要是 root `node_modules` 1.6 GB（官方 839 MB）。
 原因是本 fork 的 159 个工作区包仍带有部分 dev 依赖被 Yarn 提升；若需进一步压缩，

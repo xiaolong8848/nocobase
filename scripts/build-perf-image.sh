@@ -5,11 +5,11 @@
 # 用法:
 #   bash scripts/build-perf-image.sh [源镜像] [目标镜像]
 # 默认:
-#   bash scripts/build-perf-image.sh nocobase-perf:v2.2.55-optimized nocobase-perf:v2.2.55-release
+#   bash scripts/build-perf-image.sh nocobase-perf:v2.2.59-optimized nocobase-perf:v2.2.59-release
 set -euo pipefail
 
-BASE="${1:-nocobase-perf:v2.2.55-optimized}"
-TAG="${2:-nocobase-perf:v2.2.55-release}"
+BASE="${1:-nocobase-perf:v2.2.59-optimized}"
+TAG="${2:-nocobase-perf:v2.2.59-release}"
 PRUNED="${TAG}-pruned"
 CONTEXT="$(mktemp -d)"
 CID=""
@@ -48,6 +48,8 @@ docker export "$CID" \
       --change 'ENTRYPOINT ["/app/nocobase/docker/nocobase/docker-entrypoint-perf.sh"]' \
       - "$TAG"
 
+docker rm -f "$CID" >/dev/null 2>&1
+CID=""
 docker rmi "$PRUNED" >/dev/null 2>&1 || true
 echo "Built: $TAG"
 docker images "$TAG" --format '{{.Repository}}:{{.Tag}} {{.Size}}'
