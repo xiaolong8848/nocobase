@@ -5,6 +5,69 @@
 格式基于 [Keep a Changelog](https://keepachangelog.com/zh-CN/1.0.0/),
 并且本项目遵循 [语义化版本](https://semver.org/spec/v2.0.0.html)。
 
+## [v2.2.58](https://github.com/nocobase/nocobase/compare/v2.2.57...v2.2.58) - 2026-12-10
+
+### 🎉 新特性
+
+- **[client-v2]** 移动端页面支持添加「设置」区块，用户可以在页面内切换可用角色和注销登录。 ([#11952](https://github.com/nocobase/nocobase/pull/11952))
+参考文档：[移动端布局](https://docs.nocobase.com/cn/interface-builder/ui-layout/mobile)
+### 🚀 优化
+
+- **[数据表：连接外部数据（FDW）（已弃用）]** 数据表插件「连接外部数据（FDW）」已弃用，仅在已启用该插件的应用中显示。 ([#11974](https://github.com/nocobase/nocobase/pull/11974))
+参考文档：[连接外部数据（FDW）](https://docs-cn.nocobase.com/handbook/collection-fdw)
+### 🐛 修复
+
+- **[工作流]** 新版移动端底部导航支持添加流程待办，显示待处理数量，并可分别查看待处理和已完成的审批。 ([#11927](https://github.com/nocobase/nocobase/pull/11927))
+
+- **[数据表: SQL]** 修复修改数据表配置或同步字段时可能意外更改已保存 SQL 语句的问题。 ([#11976](https://github.com/nocobase/nocobase/pull/11976))
+
+- **[前端流引擎]** 修复关系字段下拉选择将已加载的记录保存到页面配置中的问题 ([#11923](https://github.com/nocobase/nocobase/pull/11923))
+
+- **[AI 员工]** 修复启用 AI 插件时，在 PostgreSQL 上覆盖还原 MCP 客户端失败的问题。 ([#11928](https://github.com/nocobase/nocobase/pull/11928))
+
+- **[工作流：审批]** 审批详情可按移动预览框的实际宽度展示，处理状态和审批进度均可完整查看。
+
+## [v2.2.56](https://github.com/nocobase/nocobase/compare/v2.2.55...v2.2.56) - 2026-12-06
+
+### 🚀 优化
+
+- **[操作：导入记录]** Excel 导入表头校验失败时，会提示模板表头行号、缺少的列名，并提示重新下载 Excel 模板文件。 ([#11851](https://github.com/nocobase/nocobase/pull/11851))
+
+- **[操作：导入记录 Pro]** Pro 同步和后台导入 Excel 时，表头校验失败会提示模板表头行号、缺少的列名，并提示重新下载 Excel 模板文件。
+
+### 🐛 修复
+
+- **[client]**
+  - 修复单行和多行文本包含双花括号时，只读字段显示内容与编辑表单不一致的问题。 ([#11794](https://github.com/nocobase/nocobase/pull/11794))
+
+  - 补全认证页面、弹窗子表格、导入和数据库错误提示以及部分插件设置的简体中文翻译。 ([#11920](https://github.com/nocobase/nocobase/pull/11920))
+
+  - 修复菜单联动规则隐藏菜单项后，业务页面可能遮挡设置页面的问题。 ([#11878](https://github.com/nocobase/nocobase/pull/11878))
+
+- **[权限控制]** 从角色中移除用户后，其角色列表和默认角色现在会立即刷新。 ([#11921](https://github.com/nocobase/nocobase/pull/11921))
+
+- **[工作流：JavaScript 节点]** 多个工作流脚本参数引用同一循环对象的嵌套字段时，各参数的标签现在都能显示完整字段路径。 ([#11850](https://github.com/nocobase/nocobase/pull/11850))
+
+## [v2.2.55](https://github.com/nocobase/nocobase/compare/v2.2.54...v2.2.55) - 2026-12-04
+
+### 🎉 新特性
+
+- **[通知：站内信]** 移动端布局现可添加“消息”标签，查看未读数、按已读状态筛选频道，并打开消息详情。 ([#11838](https://github.com/nocobase/nocobase/pull/11838))
+
+- **[认证：OIDC]** 管理员可以为单个 OIDC 认证器启用「登录时选择账号」。
+
+### 🚀 优化
+
+- **[前端流引擎]** 优化界面模型树的复制性能，加快复制包含表单和详情页的审批流程版本。 ([#11841](https://github.com/nocobase/nocobase/pull/11841))
+
+### 🐛 修复
+
+- **[client-v2]** 关闭界面编辑器后，详情区块中可见操作按钮与字段之间的间距现在与编辑时一致。 ([#11846](https://github.com/nocobase/nocobase/pull/11846))
+
+- **[工作流]** 复制工作流或复制到新版本超过 1 秒时，会显示加载弹窗，并用全屏遮罩阻止其他操作。 ([#11840](https://github.com/nocobase/nocobase/pull/11840))
+
+- **[工作流：审批]** 修复审批转签、加签使用「查询用户」限定人员范围时，无法选择符合条件的用户的问题。
+
 ## [v2.2.54](https://github.com/nocobase/nocobase/compare/v2.2.53...v2.2.54) - 2026-12-02
 
 ### 🚀 优化

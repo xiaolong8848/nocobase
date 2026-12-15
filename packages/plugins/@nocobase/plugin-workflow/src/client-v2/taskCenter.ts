@@ -8,6 +8,7 @@
  */
 
 import { scheduleIdleTask } from '@nocobase/client-v2';
+import type { DrawerProps } from 'antd';
 import { useMemoizedFn } from 'ahooks';
 import type { ComponentType, ReactNode } from 'react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
@@ -34,6 +35,7 @@ export type WorkflowTaskStats = Record<string, number | undefined> & {
 export type WorkflowTaskCounts = Record<string, WorkflowTaskStats>;
 
 export interface WorkflowTaskActionsProps {
+  MobileDrawer?: ComponentType<DrawerProps>;
   onlyIcon?: boolean;
   reload?: () => Promise<void>;
   workflowKey?: string;
@@ -41,6 +43,7 @@ export interface WorkflowTaskActionsProps {
 }
 
 export interface WorkflowTaskDetailModalProps {
+  MobileDrawer?: ComponentType<DrawerProps>;
   children?: ReactNode;
   mobile: boolean;
   onClose: () => void;
@@ -105,6 +108,7 @@ export interface TaskTypeOptions {
   useActionParams?: (status: WorkflowTaskStatus, workflowKey?: string) => WorkflowTaskRequestParams | undefined;
   Actions?: ComponentType<WorkflowTaskActionsProps>;
   DetailModal?: ComponentType<WorkflowTaskDetailModalProps>;
+  MobileDetailModal?: ComponentType<WorkflowTaskDetailModalProps>;
   Item: ComponentType;
   Detail: ComponentType;
   getPopupRecord?: (
