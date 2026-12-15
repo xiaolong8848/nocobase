@@ -73,27 +73,76 @@ Dockerfile 同名的 `.dockerignore`，因此不需要再临时替换根 `.docke
 
 注意：不要直接 `FROM` 新镜像再 `rm` 文件——那样镜像体积不会变小（历史层仍在），必须 squash。
 
+## 根 node_modules 裁剪（`scripts/prune-node-modules.mjs`）
+
+依赖基镜像在 `yarn install --production` 之后会跑一次裁剪，因为「工作区包的 production 依赖」里
+混进了整套构建/测试工具链：
+
+| 类别 | 顶层包数 | 体积 | 运行期需要 |
+|---|---|---|---|
+| `node_modules/@nocobase/*` → `packages/*` 符号链接 | 159 | 14 MB | 必须（插件按名字动态加载） |
+| 第三方运行时依赖（依赖闭包 + 实际解析） | 664 | 334 MB | 必须 |
+| 构建/测试工具链 | 1628 | 835 MB | 不需要 |
+
+工具链来自 `@nocobase/build`、`@nocobase/devtools`、`@nocobase/test`、`@nocobase/create-nocobase-app`
+四个工作区：它们把 `@rspack`、`@umijs`、`typescript`、`eslint`、`prettier`、`vitest`、`playwright`
+写在 `dependencies` 而不是 `devDependencies`，Yarn 会为每个工作区安装这些「生产依赖」，
+于是整个工具链连同传递依赖都进了根 `node_modules`。生产镜像从不执行构建，所以可以删。
+
+判定规则（脚本按 Node 的解析规则计算，不写死包名）：
+
+1. 所有符号链接一律保留（工作区包，体积为 0）；
+2. 从「运行时根」（排除上面四个工具链工作区与 `client`/`client-v2`/`flow-engine`）做
+   `dependencies + optionalDependencies` 闭包；
+3. 再沿服务端入口（`dist/server/index.js`、`lib/index.js`）的相对引用图走一遍，
+   凡是实际解析到根 `node_modules` 的包也保留 —— 覆盖插件没写进 `package.json`、
+   只靠 Yarn hoist 的隐式依赖（本版本实测为 0 个，机制留着防回归）；
+4. `--keep` 白名单兜底按名字动态 `require` 的驱动（`mysql2`/`pg`/`sqlite3`/`tedious`…）；
+5. 删除后清理 `node_modules/.bin` 的悬空软链接与空的作用域目录。
+
+插件自带 `dist/node_modules`（`archiver`、`exceljs`、`mime-match`、`@ant-design/icons-svg` 等）
+不受影响，这些包在根上的副本被删掉后仍能从插件目录解析。
+
+只报告不删除：
+
+```bash
+docker run --rm --entrypoint node nocobase-perf:deps \
+  /app/nocobase/scripts/prune-node-modules.mjs
+```
+
+代价：镜像内不再能执行 `yarn build` / `yarn test` / `nocobase dev`（构建在宿主机做）；
+`nb`（v2 作者 CLI）在本镜像里本来就不保证可用（2.2.59 之前就因 esbuild 版本不匹配失败）。
+
 ## 验证结果
 
 | 项 | 值 |
 |---|---|
 | `v2.2.53` 目标镜像 | 3.01 GB（旧单段构建） |
 | `v2.2.55` 目标镜像 | 3.19 GB（`v2.2.55-release`；依赖基镜像 3.44 GB 复用） |
-| `v2.2.59` 目标镜像 | **3.20 GB**（`v2.2.59-release`；依赖基镜像 3.43 GB 复用） |
+| `v2.2.59` 目标镜像（裁剪前） | 3.20 GB（`v2.2.59-release-unpruned`，留作回滚） |
+| `v2.2.59` 目标镜像（裁剪后） | **1.70 GB**（`v2.2.59-release`；依赖基镜像 1.93 GB） |
+| 根 `node_modules` | 1160 MB → **335 MB**（删除 835 MB / 1628 个顶层包） |
+| 镜像内 `/app/nocobase` | 1683 MB → **844 MB**（官方 `-no-nginx` 693 MB） |
+| 镜像 rootfs（export 后） | 1969 MB → **1131 MB**（官方 988 MB） |
+| `docker save | gzip` 压缩体积 | 522 MB → **303 MB**（官方 269 MB） |
 | 依赖不变时的打包耗时 | **13–25 秒**（无 `yarn install`、无网络请求） |
-| 依赖变化时的重建耗时 | 约 3.5 分钟（离线安装约 2 分钟 + 覆盖产物 10 秒） |
+| 依赖变化时的重建耗时 | 约 3.5 分钟（离线安装约 2 分钟 + 裁剪 20 秒 + 覆盖产物 10 秒） |
 | 断网（`--network none`）重建依赖层 | 成功（证明依赖安装不访问网络） |
+| 服务端入口 require 冒烟 | 157 个入口，148 通过；其余 9 个均为构建/测试/纯客户端包（`core/build`、`core/test`、`client*`、`flow-engine`、`plugin-workflow-test`） |
 | 三个关键接口 | 全部 200（`aiEmployees:listByUser`、`aiConversations:unreadCounts`、`userWorkflowTasks:listMine`） |
-| 浏览器（`/v/` 登录后进入性能页面） | 表格正常，XHR/Fetch 无 4xx/5xx、无 console error |
+| 浏览器（`/v/` 登录后进入性能页面） | 表格正常（1 行 + 11 行），103 个请求 0 失败；唯一 404 是数据库引用但容器内不存在的 `logo-a6ppiq.png`（裁剪前同样存在） |
+| 文件上传 | `attachments:create` 200 |
+| Excel 导出（exceljs） | `perf_table:export` 200，产出 22 KB xlsx |
+| 备份（archiver） | 插件自带 `archiver` 打包可用；`backups:create` 报 `pg_dump not found`，裁剪前后一致（镜像未装 postgresql-client） |
 | 启动后错误日志 | 0（启动期间的 503 轮询属正常） |
-| 2.2.51 → 2.2.59 升级 | `nb upgrade` 成功（6.3 秒，`applicationVersion` 写入 2.2.59） |
+| 2.2.51 → 2.2.59 升级 | `yarn nocobase upgrade` 成功（4.2–6.3 秒，`applicationVersion` 写入 2.2.59） |
 
 > 镜像内设置了 `NB_SKIP_STARTUP_UPDATE=1`，启动时不会自动升级数据库。跨版本部署需要在容器内先执行
 > `yarn nocobase upgrade`（或去掉该环境变量），再启动服务。
 
-与官方 2.64 GB 的差距主要是 root `node_modules` 1.6 GB（官方 839 MB）。
-原因是本 fork 的 159 个工作区包仍带有部分 dev 依赖被 Yarn 提升；若需进一步压缩，
-可在源镜像构建阶段按发布包的 `dependencies` 精确裁剪，但风险/收益需重新评估。
+裁剪后与官方 `2.2.59-no-nginx` 的差距只剩 `packages/` 里保留的全部工作区产物（497 MB）——
+官方只发 npm 包（`node_modules/@nocobase` 343 MB），我们保留 `dist/lib/es` 便于排查。
+第三方运行时依赖两边基本一致（我们 334 MB，官方约 349 MB）。
 
 ## 更新流程
 
@@ -122,4 +171,6 @@ bash scripts/build-perf-image.sh
 ```
 
 `scripts/build-perf-optimized.sh` 会打印当前指纹与基镜像指纹，便于确认是否真的跳过了安装。
+依赖基镜像重建时会自动执行 `scripts/prune-node-modules.mjs --apply`（日志里能看到
+`beforeMB/afterMB` 与保留下来的隐式依赖），无需额外步骤。
 旧版本遗留的依赖基镜像可手动清理：`docker rmi nocobase-perf:deps`（下次打包会重建）。

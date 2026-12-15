@@ -24,7 +24,8 @@ cd "$ROOT"
   cat docker/nocobase/Dockerfile-perf-local \
       docker/nocobase/Dockerfile-perf-local.dockerignore \
       docker/nocobase/install-deps-offline.sh \
-      docker/nocobase/cleanup-node-modules.sh
+      docker/nocobase/cleanup-node-modules.sh \
+      scripts/prune-node-modules.mjs
   if [ -d patches ]; then
     find patches -type f | LC_ALL=C sort | while IFS= read -r file; do cat "$file"; done
   fi
