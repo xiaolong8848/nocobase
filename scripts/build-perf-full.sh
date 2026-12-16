@@ -41,7 +41,7 @@ docker build \
 CID="$(docker create "$LAYER")"
 docker export "$CID" \
   | docker import \
-      --change 'ENV NOCOBASE_RUNNING_IN_DOCKER=true NB_SKIP_STARTUP_UPDATE=1 TZ=UTC' \
+      --change 'ENV NOCOBASE_RUNNING_IN_DOCKER=true NB_SKIP_STARTUP_UPDATE=1 APP_ENV=production TZ=UTC' \
       --change 'WORKDIR /app/nocobase' \
       --change 'EXPOSE 80' \
       --change 'ENTRYPOINT ["/app/nocobase/docker/nocobase/docker-entrypoint-perf.sh"]' \

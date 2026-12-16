@@ -6,6 +6,9 @@
 
 node_modules
 .git
+# 本地环境文件（例如性能测试用的 .env 会把 APP_PORT/DB 指到测试库）
+.env
+.env.test
 # 本地 esbuild 二进制缓存，通过 --build-context 单独挂入
 docker/nocobase/.cache
 

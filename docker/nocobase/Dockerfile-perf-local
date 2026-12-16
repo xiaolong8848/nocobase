@@ -39,10 +39,12 @@ WORKDIR /app/nocobase
 
 COPY . /app/nocobase/
 
-RUN node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")'
+RUN rm -f /app/nocobase/.env /app/nocobase/.env.test \
+    && node -e 'require("@nocobase/plugin-ai/dist/server"); require("@nocobase/plugin-workflow/dist/server"); require("@nocobase/plugin-file-manager/dist/server"); console.log("plugin server deps OK")'
 
 ENV NOCOBASE_RUNNING_IN_DOCKER=true \
     NB_SKIP_STARTUP_UPDATE=1 \
+    APP_ENV=production \
     TZ=UTC
 
 RUN ln -sf /app/nocobase/node_modules/.bin/nb /usr/local/bin/nb \

@@ -171,6 +171,7 @@ RUN chmod +x /app/nocobase/docker/nocobase/docker-entrypoint-perf.sh \
 
 ENV NOCOBASE_RUNNING_IN_DOCKER=true \
     NB_SKIP_STARTUP_UPDATE=1 \
+    APP_ENV=production \
     TZ=UTC
 
 EXPOSE 80

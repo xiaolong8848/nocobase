@@ -142,6 +142,24 @@ docker run ... -e NOCOBASE_PROXY_PROVIDER=nginx nocobase-perf:v2.2.59-release-fu
 入口脚本会执行 `yarn nocobase create-nginx-conf`、把配置链到 `/etc/nginx/conf.d/nocobase.conf`、
 启动 nginx 监听 80，并让应用默认退到 13000；访问 `http://host/` 即可。非 full 镜像设置该变量会直接报错退出。
 
+## 本地环境隔离与启动约定（2026-12）
+
+- **默认 `APP_ENV=production`**：`Dockerfile-perf-local`、`Dockerfile-perf-full` 以及 `build-perf-image.sh` /
+  `build-perf-full.sh` 的 squash `--change 'ENV ...'` 都写入 `APP_ENV=production`，避免运行时回落到
+  development 模式（development 会启用开发态行为并增加运行开销）。
+- **构建上下文排除本地环境文件**：`Dockerfile-perf-local.dockerignore` 排除 `.env`、`.env.test`，
+  防止性能测试用的本地 `.env`（含 `APP_PORT=13001`、`APP_ENV=development`、测试库、`TZ=UTC` 等）
+  被 COPY 进镜像并在容器里覆盖运行时环境变量；同时不能排除 `.env.e2e.example`（CLI 会直接 require）。
+  `Dockerfile-perf-local` 构建阶段再 `rm -f .env .env.test` 兜底。
+- **入口启动前执行 `yarn nocobase postinstall`**：`docker-entrypoint-perf.sh` 在 `exec yarn start` 之前
+  先同步 `storage/plugins` 到 `node_modules` 的符号链接，否则首次启动加载本地/pro 插件时会在链接
+  创建前 `require` 并报 `MODULE_NOT_FOUND`（官方 full 入口同样需要这一步）。
+- **应用直接监听 `APP_PORT`**：full 镜像默认不再由容器内 nginx 占用 80，需要 nginx 反代时显式设置
+  `NOCOBASE_PROXY_PROVIDER=nginx`。本地部署 compose 中显式写 `APP_PORT=80` 覆盖旧环境/兜底取值，
+  配合 `ports: ['13000:80']` 对外暴露 13000。
+- **部署/更新本地插件**：用 `docker cp` 复制构建产物到挂载卷
+  `/app/nocobase/storage/plugins/<scope>/<plugin>`，重启容器时入口会重新执行 `postinstall` 建立链接。
+
 ## 验证结果
 
 | 项 | 值 |

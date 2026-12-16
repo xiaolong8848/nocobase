@@ -3,6 +3,11 @@ set -e
 
 cd /app/nocobase
 
+# 与官方入口一致：先把 storage/plugins 的本地插件同步进 node_modules（符号链接），
+# 否则首次启动时插件管理器会在链接创建前尝试 require，报 MODULE_NOT_FOUND。
+# （APP_KEY / DB_* 等由环境变量提供，不携带 .env 文件）
+yarn nocobase postinstall
+
 # 默认由应用直接监听 APP_PORT（与本仓库既有部署方式一致）。
 # 需要官方 full 形态的 nginx 反向代理时设置 NOCOBASE_PROXY_PROVIDER=nginx：
 # nginx 监听 80，应用默认退到 13000。
